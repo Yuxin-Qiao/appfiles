@@ -2,12 +2,26 @@
 
 Changes to the format while it is a draft at `spec: 0`. Nothing here raises `spec`, since no reader exists yet.
 
+## 2026-12-01
+
+- Path entries now accept an optional `"legacy": true` boolean for paths kept only for older releases, so backup and migration tools can skip them while uninstallers still surface them; `legacy` never lowers review or bypasses default-selection rules.
+- `linux.id` may now be a list of strings, matching `windows.id`, so one file covers deb, rpm, Flatpak, Snap and AppImage builds whose IDs differ.
+- `%PUBLIC%\` is now an allowed Windows prefix (the counterpart of `/Users/Shared/` on macOS), with `%PUBLIC%\Documents` and its sibling folders listed as personal folders in `reserved.json`.
+- Section 5 now includes an informative table showing how backup, migration, cleanup and uninstall tools read the seven kinds.
+- Section 11 now states the move from `spec: 0` to `spec: 1` and backward-compatibility expectation for `spec: 0` files.
+- `shared_with` now refuses naming the section's own `id`.
+- A Linux tool with no package now uses `<prefix>/share/appfiles/<id>.json` too, such as `~/.local/share/appfiles/<id>.json` for a user install under `~/.local/bin`, and the reference reader now inspects CLI prefixes and symlinked binaries under `<prefix>/bin`.
+- Duplicate registrations in a platform section are now refused under the same normalization rules as reserved registrations, and registrations with a per-user or per-machine part such as a Windows SID stay out of the file.
+- Section 8 now clarifies that standalone surviving license or trial records stay out, while records inside a listed data folder go with it and rely on a secret store or live outside listed paths.
+- Section 9 and the reference reader now read `CFBundleDisplayName` beside `CFBundleName` on macOS. The reference reader now labels `user` paths (`user data, leave unselected`), `shared_with` paths (`shared, keep while installed`) and `legacy` paths directly, instead of marking personal folders as `not tied to the app`.
+- `reserved.json` is formatted across lines so changes stay readable in diffs.
+
 ## 2026-11-09
 
 - A macOS tool with no bundle now has a location, `<prefix>/share/appfiles/<id>.json`, the same shape as Linux. `<prefix>` is found after resolving the tool's links, because Homebrew's shared `share` folder holds only links. A reader takes the tool's identity from the formula or package that installed it, never from the file name alone.
 - A reader no longer selects a path by default only because the file lists it. It needs the first folder of the path to be the package's own name or to start with the section's `id`, or its own knowledge, so a file calling `~/Library/Application Support/Google/Chrome` a cache is shown but not ticked. A blind test found a reader built from section 9 ticking exactly that. Cases are in [`tests/selection.json`](tests/selection.json).
 - `/Users/Shared/` is an allowed start on macOS, the counterpart of `%PROGRAMDATA%`. Homebrew's `zap` lists hold 73 paths there.
-- `/Library/Developer`, `~/Library/Autosave Information`, `~/Library/Services` and `/etc/default` are shared roots, along with folders many apps share: `/Library/Input Methods`, `/Library/QuickLook`, browser native messaging folders, `~/Library/Logs/DiagnosticReports`, `%LOCALAPPDATA%\CrashDumps` and others. Of the 21,688 paths in Homebrew's `zap` lists, two name one, each a crash folder shared by every app using that library.
+- `/Library/Developer`, `~/Library/Autosave Information`, `~/Library/Services` and `/etc/default` are shared roots, along with folders many apps share: `/Library/Input Methods`, `/Library/QuickLook`, browser native messaging folders, `~/Library/Logs/DiagnosticReports`, `%LOCALAPPDATA%\CrashDumps` and others. Of the 21,688 entries (21,544 unique paths) in Homebrew's `zap` lists, two name one, each a crash folder shared by every app using that library.
 - Folders that sync, `~/Library/Mobile Documents`, `~/Library/CloudStorage` and `%USERPROFILE%\OneDrive`, are personal folders, so what is inside them must be `user`.
 - The steps now look for system components, crash reporters and what an installer writes. The run in step 6 starts before installing, and compares `/Library`, `/Users/Shared`, packages, launchd jobs, services, tasks, firewall rules and registry keys, not only the home folder.
 - Section 9 now says what a claim covers, that a reader removes a link and never its target, that a target on another volume does not fail the prefix rule, and that a reader which cannot tell whether an app named in `shared_with` is installed keeps the path.

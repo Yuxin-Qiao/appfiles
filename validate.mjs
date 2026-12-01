@@ -19,7 +19,7 @@ const PLATFORMS = {
   },
   windows: {
     registrations: new Set(['registry', 'run-value', 'service', 'scheduled-task', 'firewall-rule', 'path-entry', 'package']),
-    prefixes: ['%APPDATA%\\', '%LOCALAPPDATA%\\', '%PROGRAMDATA%\\', '%USERPROFILE%\\'],
+    prefixes: ['%APPDATA%\\', '%LOCALAPPDATA%\\', '%PROGRAMDATA%\\', '%USERPROFILE%\\', '%PUBLIC%\\'],
     expectedKinds: [],
   },
   linux: {
@@ -167,7 +167,7 @@ function wildcardReachesReserved(platform, key, reserved) {
   });
 }
 
-function checkPath(platform, rules, entry, where, errors, warnings) {
+function checkPath(platform, rules, entry, where, errors, warnings, ownIds = new Set()) {
   if (!isObject(entry)) {
     errors.push(`${where} must be an object`);
     return;
@@ -179,6 +179,12 @@ function checkPath(platform, rules, entry, where, errors, warnings) {
   if (entry.shared_with !== undefined) {
     const valid = Array.isArray(entry.shared_with) && entry.shared_with.length > 0 && entry.shared_with.every(isText);
     if (!valid) errors.push(`${where}.shared_with must be a non-empty list of app IDs`);
+    else if (ownIds.size > 0 && entry.shared_with.some((id) => ownIds.has(fold(id)))) {
+      errors.push(`${where}.shared_with must not name this app's own id`);
+    }
+  }
+  if (entry.legacy !== undefined && typeof entry.legacy !== 'boolean') {
+    errors.push(`${where}.legacy must be a boolean`);
   }
 
   const path = entry.path;
@@ -297,10 +303,10 @@ export function tiedToApp(platform, path, id, packageName) {
   const usable = (text) => isText(text) && text.length <= MAX_NAME_LENGTH;
   const idText = platform === 'linux' && usable(id) ? id.replace(/\.desktop$/i, '') : id;
   const idWords = usable(idText) ? words(idText) : [];
-  const nameWords = usable(packageName) ? words(packageName) : [];
+  const names = (Array.isArray(packageName) ? packageName : [packageName]).filter(usable).map(words);
   // Words may run on only after an id of three or more, which is the app's own. A shorter id can be
   // a vendor, com.google, and a name can be another app's first word, Little in Little Snitch.
-  return matches(idWords, idWords.length >= 3) || matches(nameWords, false);
+  return matches(idWords, idWords.length >= 3) || names.some((nameWords) => matches(nameWords, false));
 }
 
 // One spelling for each thing a registration can name, before comparing it with the list.
@@ -330,6 +336,20 @@ function normalizedRegistration(type, id) {
     default:
       return value;
   }
+}
+
+export function canonicalRegistration(type, id) {
+  if (type === 'registry') {
+    const match = /^(HKCU|HKLM)\\(.+)$/.exec(id);
+    if (!match) return `${type}\0${fold(id)}`;
+    const key = fold(match[2])
+      .replace(/\\+$/, '')
+      .replace(/^wow6432node\\/, '')
+      .replace(/\\wow6432node(?=\\|$)/g, '')
+      .replace(/^system\\controlset\d+(?=\\|$)/, 'system\\currentcontrolset');
+    return `${type}\0${match[1].toLowerCase()}\\${key}`;
+  }
+  return `${type}\0${normalizedRegistration(type, id)}`;
 }
 
 function checkRegistration(platform, rules, entry, where, errors) {
@@ -430,15 +450,17 @@ export function validate(document) {
       errors.push(`${platform} must be an object`);
       continue;
     }
-    const idValid = isText(section.id) || (platform === 'windows' && Array.isArray(section.id) && section.id.length > 0 && section.id.every(isText));
-    if (!idValid) errors.push(`${platform}.id must be ${platform === 'windows' ? 'a string or a non-empty list of strings' : 'a string'}`);
+    const listAllowed = platform === 'windows' || platform === 'linux';
+    const idValid = isText(section.id) || (listAllowed && Array.isArray(section.id) && section.id.length > 0 && section.id.every(isText));
+    if (!idValid) errors.push(`${platform}.id must be ${listAllowed ? 'a string or a non-empty list of strings' : 'a string'}`);
     else [section.id].flat().forEach((id) => unsafe(`${platform}.id`, id));
+    const ownIds = new Set((idValid ? [section.id].flat() : []).map(fold));
     if (!Array.isArray(section.paths)) {
       errors.push(`${platform}.paths must be a list`);
     } else {
       section.paths.forEach((entry, index) => {
         const where = `${platform}.paths[${index}]`;
-        checkPath(platform, rules, entry, where, errors, warnings);
+        checkPath(platform, rules, entry, where, errors, warnings, ownIds);
         unsafe(`${where}.path`, entry?.path);
         if (Array.isArray(entry?.shared_with)) entry.shared_with.forEach((id) => unsafe(`${where}.shared_with`, id));
       });
@@ -459,6 +481,13 @@ export function validate(document) {
           checkRegistration(platform, rules, entry, where, errors);
           unsafe(`${where}.id`, entry?.id);
         });
+        const seenRegs = new Set();
+        for (const entry of section.registrations) {
+          if (!isObject(entry) || !isText(entry.type) || !isText(entry.id)) continue;
+          const key = canonicalRegistration(entry.type, entry.id);
+          if (seenRegs.has(key)) errors.push(`${platform}.registrations lists "${entry.type}" "${entry.id}" twice`);
+          seenRegs.add(key);
+        }
       }
     }
   }

@@ -4,10 +4,10 @@
 // moves or deletes anything, and it runs nothing from the file.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { MAX_FILE_BYTES, canonical, printable, tiedToApp, validate } from './validate.mjs';
+import { basename, dirname, join } from 'node:path';
+import { MAX_FILE_BYTES, canonical, canonicalRegistration, printable, tiedToApp, validate } from './validate.mjs';
 
 const SUPPORTED_SPEC = 0;
 const PLUTIL = '/usr/bin/plutil';
@@ -45,10 +45,15 @@ function bundleIdentifier(app) {
   return run.status === 0 ? run.stdout.trim() : null;
 }
 
-function bundleName(app) {
+function bundleNames(app) {
   const plist = join(app, 'Contents', 'Info.plist');
-  const run = spawnSync(PLUTIL, ['-extract', 'CFBundleName', 'raw', '-o', '-', plist], { encoding: 'utf8', timeout: 5000 });
-  return run.status === 0 ? run.stdout.trim() : '';
+  const names = [];
+  for (const key of ['CFBundleName', 'CFBundleDisplayName']) {
+    const run = spawnSync(PLUTIL, ['-extract', key, 'raw', '-o', '-', plist], { encoding: 'utf8', timeout: 5000 });
+    const value = run.status === 0 ? run.stdout.trim() : '';
+    if (value && !names.includes(value)) names.push(value);
+  }
+  return names;
 }
 
 function linksElsewhere(path) {
@@ -67,8 +72,8 @@ function expand(path) {
     .replace(/^%([A-Z]+)%/, (_, name) => process.env[name] ?? '');
 }
 
-const entryErrors = (platform, field, entry) => {
-  const section = { id: 'x', paths: [] };
+const entryErrors = (platform, field, entry, id = 'x') => {
+  const section = { id, paths: [] };
   section[field] = [entry];
   return validate({ spec: SUPPORTED_SPEC, name: 'x', [platform]: section }).errors;
 };
@@ -86,10 +91,64 @@ function presence(platform, path) {
   }
 }
 
+function resolveCliPrefix(given) {
+  try {
+    const real = realpathSync(given);
+    const stat = lstatSync(real);
+    if (stat.isFile()) {
+      if (basename(dirname(real)) !== 'bin') return null;
+      const prefix = dirname(dirname(real));
+      const shareDir = join(prefix, 'share', 'appfiles');
+      if (!existsSync(shareDir)) return null;
+      return { prefix, hint: basename(real) };
+    }
+    if (stat.isDirectory()) {
+      if (/\.app$/i.test(real) || existsSync(join(real, 'Contents', 'Info.plist')) || existsSync(join(real, 'appfiles.json'))) return null;
+      const shareDir = join(real, 'share', 'appfiles');
+      if (!existsSync(shareDir)) return null;
+      return { prefix: real, hint: '' };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function isCliBinaryTarget(given) {
+  return !/\.json$/i.test(given) && resolveCliPrefix(given) !== null;
+}
+
 export function runInspect(given) {
   const target = realpathSync(given);
-  const looksLikeApp = /\.app$/i.test(target) || existsSync(join(target, 'Contents', 'Info.plist'));
-  const file = looksLikeApp ? join(target, 'Contents', 'Resources', 'appfiles.json') : join(target, 'appfiles.json');
+  const cliTarget = resolveCliPrefix(target);
+  const looksLikeApp = !cliTarget && (/\.app$/i.test(target) || existsSync(join(target, 'Contents', 'Info.plist')));
+
+  let file;
+  let cliMeta = null;
+  if (cliTarget) {
+    const share = join(cliTarget.prefix, 'share');
+    const appfilesDir = join(share, 'appfiles');
+    if (linksElsewhere(share) || linksElsewhere(appfilesDir)) {
+      console.log(`${printable(given)}: its share or share/appfiles folder is a link, ignoring the file`);
+      return 1;
+    }
+    const cellar = /\/Cellar\/([^/]+)\/[^/]+$/.exec(cliTarget.prefix);
+    const formula = cellar ? cellar[1] : null;
+    let fileId = formula || cliTarget.hint;
+    if (fileId && !existsSync(join(appfilesDir, `${fileId}.json`))) fileId = '';
+    if (!fileId) {
+      const jsonFiles = readdirSync(appfilesDir).filter((name) => name.endsWith('.json'));
+      if (jsonFiles.length === 1) fileId = jsonFiles[0].slice(0, -5);
+    }
+    if (!fileId) {
+      console.log(`${printable(given)}: no matching <id>.json in ${printable(appfilesDir)}`);
+      return 1;
+    }
+    file = join(appfilesDir, `${fileId}.json`);
+    cliMeta = { fileId, formula, platform: HERE === 'linux' ? 'linux' : 'macos' };
+  } else {
+    file = looksLikeApp ? join(target, 'Contents', 'Resources', 'appfiles.json') : join(target, 'appfiles.json');
+  }
 
   // A link above the file is a way out of the package too.
   if (looksLikeApp && (linksElsewhere(join(target, 'Contents')) || linksElsewhere(dirname(file)))) {
@@ -133,14 +192,16 @@ export function runInspect(given) {
 
   // An app has one identity to check. A folder may hold every platform, and a bad section
   // must not hide behind a good one, so each is judged, this machine's first.
-  const named = looksLikeApp ? ['macos'] : PLATFORMS.filter((name) => document[name] !== undefined);
+  const named = looksLikeApp ? ['macos'] : cliMeta ? [cliMeta.platform] : PLATFORMS.filter((name) => document[name] !== undefined);
   const present = named.filter((name) => isSection(document[name])).sort((a, b) => (b === HERE) - (a === HERE));
   if (present.length === 0) {
-    console.log(`${printable(file)}: no ${looksLikeApp ? 'macos' : 'platform'} section`);
+    console.log(`${printable(file)}: no ${looksLikeApp ? 'macos' : cliMeta ? cliMeta.platform : 'platform'} section`);
     return 1;
   }
 
   let identity = 'identity not checked, a folder has none to read';
+  let packageNames;
+  let checkTiedPlatform = null;
   if (looksLikeApp) {
     const actual = bundleIdentifier(target);
     if (actual === null) {
@@ -152,11 +213,29 @@ export function runInspect(given) {
       return 1;
     }
     identity = 'identity matches';
+    packageNames = bundleNames(target);
+    checkTiedPlatform = 'macos';
+  } else if (cliMeta) {
+    const section = document[cliMeta.platform];
+    const ids = Array.isArray(section.id) ? section.id : [section.id];
+    if (!ids.includes(cliMeta.fileId)) {
+      console.log(`${printable(file)}: id ${printable(shownId(section.id))} does not match the file name ${printable(cliMeta.fileId)}, ignoring the file`);
+      return 1;
+    }
+    if (cliMeta.formula) {
+      if (!ids.includes(cliMeta.formula)) {
+        console.log(`${printable(file)}: id ${printable(shownId(section.id))} does not match the formula ${printable(cliMeta.formula)}, ignoring the file`);
+        return 1;
+      }
+      identity = 'identity matches';
+      packageNames = [cliMeta.formula];
+      checkTiedPlatform = cliMeta.platform;
+    } else {
+      identity = 'identity not checked, no package manager claims this prefix';
+    }
   }
 
   let rejected = named.length - present.length;
-  // A folder has no package to ask, and the file cannot vouch for itself, so there is nothing to judge.
-  const packageName = looksLikeApp ? bundleName(target) : undefined;
   const show = (left, middle, right = '', note = '') => console.log(`  ${left.padEnd(10)} ${printable(middle)}${right ? `  (${printable(right)})` : ''}${note ? `  ${note}` : ''}`);
   const reject = (what, why) => {
     rejected += 1;
@@ -176,7 +255,7 @@ export function runInspect(given) {
 
     const seen = new Set();
     for (const entry of section.paths) {
-      const errors = entryErrors(platform, 'paths', entry);
+      const errors = entryErrors(platform, 'paths', entry, section.id);
       const shown = brief(entry?.path ?? entry);
       if (errors.length > 0) {
         reject(shown, reason(errors[0]));
@@ -189,16 +268,29 @@ export function runInspect(given) {
       }
       seen.add(key);
       const shared = entry.shared_with ? `shared with ${entry.shared_with.join(', ')}` : '';
-      const tied = !looksLikeApp || platform !== 'macos' || tiedToApp(platform, entry.path, section.id, packageName);
-      show(entry.kind, entry.path, [presence(platform, entry.path), shared].filter(Boolean).join(', '), tied ? '' : 'not tied to the app, leave unselected');
+      const matchedId = cliMeta?.formula || (Array.isArray(section.id) ? section.id[0] : section.id);
+      let note = '';
+      if (checkTiedPlatform === platform) {
+        if (entry.kind === 'user') note = 'user data, leave unselected';
+        else if (entry.shared_with) note = 'shared, keep while installed';
+        else if (!tiedToApp(platform, entry.path, matchedId, packageNames)) note = 'not tied to the app, leave unselected';
+      }
+      show(entry.kind, entry.path, [presence(platform, entry.path), entry.legacy ? 'legacy' : '', shared].filter(Boolean).join(', '), note);
     }
+    const seenRegs = new Set();
     for (const entry of Array.isArray(section.registrations) ? section.registrations : []) {
       const errors = entryErrors(platform, 'registrations', entry);
       if (errors.length > 0) {
         reject(brief(entry?.id ?? entry), reason(errors[0]));
-      } else {
-        show(entry.type, entry.id);
+        continue;
       }
+      const key = canonicalRegistration(entry.type, entry.id);
+      if (seenRegs.has(key)) {
+        reject(brief(entry.id), 'listed twice');
+        continue;
+      }
+      seenRegs.add(key);
+      show(entry.type, entry.id);
     }
   }
   if (rejected > 0) {

@@ -4,7 +4,7 @@
 |---|---|
 | Version | `spec: 0` |
 | Status | Draft. The format can still change |
-| Updated | 2026-11-09 |
+| Updated | 2026-12-01 |
 | Editor | [Tw93](https://github.com/tw93) |
 | Schema | [`appfiles.schema.json`](appfiles.schema.json) |
 | Reserved names | [`reserved.json`](reserved.json), part of this specification |
@@ -47,11 +47,12 @@ The file MUST be UTF-8 JSON of at most 1 MiB, named as below. The location is fi
 | Windows unpackaged | `appfiles.json` beside the main `.exe` |
 | Windows MSIX | `appfiles.json` at the package root |
 | Linux deb, rpm | `/usr/share/appfiles/<id>.json` |
+| Linux tool with no package | `<prefix>/share/appfiles/<id>.json` |
 | Linux AppImage | `usr/share/appfiles/<id>.json` inside the AppDir |
 | Linux Flatpak | `/app/share/appfiles/<id>.json` |
 | Linux Snap | `usr/share/appfiles/<id>.json` inside the snap |
 
-`<prefix>` is the folder above the tool's `bin`, after resolving links. Under Homebrew that is the formula's own folder, such as `/opt/homebrew/Cellar/example/1.0`, since `/opt/homebrew/share` holds only links, which section 9 does not let a reader follow.
+`<prefix>` is the folder above the tool's `bin`, after resolving links. Under Homebrew that is the formula's own folder, such as `/opt/homebrew/Cellar/example/1.0`, since `/opt/homebrew/share` holds only links, which section 9 does not let a reader follow. For a user-space Linux install under `~/.local/bin`, `<prefix>` is `~/.local`, so the file lands at `~/.local/share/appfiles/<id>.json`.
 
 An app SHOULD keep one file for all its platforms and include only the platforms it ships on. A channel build with its own identifier, such as a beta, ships its own file with its own values. Builds that share an identifier but lay out files differently, such as a direct download and a sandboxed App Store build, share one file that lists both layouts.
 
@@ -94,7 +95,7 @@ A platform section:
 |---|---|
 | macOS | The bundle identifier of the released build. An app with no bundle uses its launchd label, or else its name |
 | Windows | The key name under `...\CurrentVersion\Uninstall`, or a list of them when builds differ. An app with no stable key uses its `DisplayName` without a version |
-| Linux | The desktop file ID, or the Flatpak app ID. A package type with its own ID ships its own file with that `id`. This section of the format is a draft |
+| Linux | The desktop file ID, the Flatpak app ID, or a list of them when package types differ. This section of the format is a draft |
 
 A path entry:
 
@@ -102,7 +103,8 @@ A path entry:
 |---|---|---|
 | `path` | Yes | A path that follows section 6 |
 | `kind` | Yes | One of the kinds in section 5 |
-| `shared_with` | No | A non-empty list of the other apps that read or write this path, by ID, or by plain name for a tool with no ID |
+| `shared_with` | No | A non-empty list of the other apps that read or write this path, by ID, or by plain name for a tool with no ID. It MUST NOT name this section's own `id` |
+| `legacy` | No | Boolean. When `true`, the current version no longer writes this path and lists it only for older releases users may still have |
 
 A path MAY not exist on a given machine. An app that never used a feature never wrote its folder.
 
@@ -124,6 +126,15 @@ A path has exactly one kind. An author takes the first line that fits, so when t
 
 A path covers everything under it. An entry for a subfolder overrides its parent, and the longest matching path wins.
 
+Different tools read the same kinds for different jobs (informative):
+
+| Tool | Typical default scope | Skips by default |
+|---|---|---|
+| Backup | `user`, `data`, `config` | `state`, `log`, `cache`, `component`, and `legacy` paths |
+| Migration to a new machine | `user`, `data`, `config` | Machine-bound items (such as `ByHost`), `state`, `log`, `cache`, `component`, and `legacy` paths |
+| Cleanup | `cache`, `log` (optionally `state`) | `user`, `component`, `data`, `config` |
+| Uninstall | Shows all valid paths within section 9 | Never selects `user`, `shared_with`, or untied paths by default |
+
 ## 6. Path rules
 
 A path MUST start with one of these:
@@ -131,7 +142,7 @@ A path MUST start with one of these:
 | Platform | Prefix |
 |---|---|
 | macOS | `~/`, `/Library/`, `/Users/Shared/`, or `/usr/local/bin/` for one named link of kind `component` |
-| Windows | `%APPDATA%\`, `%LOCALAPPDATA%\`, `%PROGRAMDATA%\`, `%USERPROFILE%\` |
+| Windows | `%APPDATA%\`, `%LOCALAPPDATA%\`, `%PROGRAMDATA%\`, `%USERPROFILE%\`, `%PUBLIC%\` |
 | Linux | `~/`, `$XDG_CONFIG_HOME/`, `$XDG_DATA_HOME/`, `$XDG_STATE_HOME/`, `$XDG_CACHE_HOME/`, `/etc/`, `/var/lib/` |
 
 The prefix MUST be spelled as in this table, so `%AppData%\` is not valid, even though Windows would read it. Comparison below applies to what comes after that check.
@@ -183,6 +194,8 @@ A `registry` `id` MUST NOT name a key other software shares, even when the app w
 
 An `id` MUST NOT have surrounding space. A `launchd` `id` is a bare label, with no `gui/501/` domain, a `systemd-unit` `id` is a bare unit name, and a `path-entry` `id` has no `..`. These rules also apply to what an `id` means, and IDs are compared with Unicode case folding. `sshd` and `sshd@.service` are `sshd.service`, `org.cups.cupsd.plist` is `org.cups.cupsd`, `sudo:amd64` is `sudo`, `Microsoft\Windows\Defrag` is `\Microsoft\Windows\Defrag`, and `C:/Windows` and `%SystemDrive%\Windows` are `C:\Windows`. In a registry key, `WOW6432Node` is ignored, `ControlSet001` is `CurrentControlSet`, and an empty component is not allowed. `HKLM\SAM`, `HKLM\SECURITY`, `...\Control`, `Winlogon`, `Software\Policies` and the executable file classes are refused with everything under them. `...\Services\<name>` is allowed for the app's own service.
 
+A section MUST NOT list the same registration twice under this comparison. A registration whose name includes a per-user or per-machine part, such as a Windows SID, stays out of the file.
+
 ## 8. What a file does not list
 
 A file MUST NOT list:
@@ -195,7 +208,7 @@ A file MUST NOT list:
 - A file the app only reads or edits but does not own, such as `~/.zshrc`.
 - Paths beside the app's exe in portable mode. They are inside its own folder.
 - Items in the Keychain, Credential Manager or another secret store. They are not files.
-- A license or trial record the app keeps on purpose so that it survives a reinstall. Tools should not reset it for the user. A record inside a folder the file lists is covered by that folder and goes with it, so one that must survive lives outside every listed path.
+- A standalone license or trial record the app keeps outside its data folders so that it survives a reinstall. Tools should not reset it for the user. A record inside a folder the file lists is covered by that folder and goes with it, so one that must survive relies on a secret store or lives outside every listed path.
 - Apps this app generates, when it is a tool that makes other apps. Each has its own ID and ships its own file.
 
 ## 9. Readers
@@ -203,13 +216,13 @@ A file MUST NOT list:
 A file comes from the app it describes, so it is untrusted input. A reader:
 
 - MUST treat the file as adding candidates and labels. It MUST NOT let the file override its own protections or widen what it may touch.
-- MUST compare the section's `id` with the identity of the package it came from, and ignore the file on a mismatch. On Windows, any listed value may match the uninstall key name, the `DisplayName` or the Package Family Name.
+- MUST compare the section's `id` with the identity of the package it came from, and ignore the file on a mismatch. On Windows, any listed value may match the uninstall key name, the `DisplayName` or the Package Family Name. On Linux, any listed value may match the desktop file ID or package name.
 - MUST reject any entry that breaks section 6, or a registration that section 7 reserves, and keep the valid ones.
 - MUST, before acting on a path, check what it resolves to as well as how it is spelled: resolve links at every level and apply section 6 to the target, and apply section 6 to each path a wildcard expands to. An app could make `~/.example` a link to `~/.ssh`, and `c*.mail` matches `com.apple.mail`. A `component` link in a shared bin folder is judged by the rule below instead, since it points into the package by design. The prefix rule judges how a path is spelled, so a target on another volume does not fail it, while the reserved locations apply wherever a link points. A reader removes the link itself, never its target.
 - MUST read the file only if it is a regular file within section 3's size limit, reached without following a link, and MUST NOT act on a file whose package identity it cannot read. A package can put a FIFO or a link out of the package at that path.
 - MUST, for a macOS tool with no bundle, take the package identity from what installed the tool: the Homebrew formula its folder belongs to, or the package `pkgutil --file-info` names. The `id` must also match the `<id>` in the file name. A file nothing claims is not acted on, since the name alone proves nothing and anything that can write to the prefix could add `com.google.Chrome.json`.
 - SHOULD escape control characters when it shows text from the file.
-- MUST NOT let a kind alone lower the review a path would otherwise get. `cache` is the app's claim, and a file can call someone's data a cache.
+- MUST NOT let a kind alone lower the review a path would otherwise get. `cache` is the app's claim, and a file can call someone's data a cache. The same holds for `legacy: true`: it never lowers review or bypasses default-selection rules.
 - MUST confirm that a registration belongs to the app before changing it, for example that a launchd job's program is inside the package.
 - MAY treat a browser native messaging manifest as the app's when the `path` field inside it points into the app's package.
 - MUST NOT delete a `user` entry by default, and MUST show `data` before deleting it.
@@ -221,7 +234,7 @@ A file comes from the app it describes, so it is untrusted input. A reader:
 - MUST remove a `component` in a shared bin folder only when it links into the app's own package.
 - MUST, on Windows, resolve `%USERPROFILE%\Documents` and the other personal folders through the known folder API, since they are often redirected.
 
-A path is tied to the app by what starts it, after its prefix and the longest shared root it sits under. Words are runs of letters, marks and digits, compared with case folding. The package's own name must be the whole of that first folder apart from punctuation, or of it and the folders below it, so `Example Notes` ties `.example-notes` and `Example/Notes`, `zed` ties `.zed`, and `Little` does not tie `Little Snitch`. The `id` value that matched the package follows the same rule, and one of three or more words may also run on, so `com.example.notes` ties `com.example.notes.plist`, while `com.google` does not tie `com.google.Chrome`. A name or `id` longer than 255 characters ties nothing. Deeper folders do not count, so `Default` does not tie `Google/Chrome/Default`, and a file named after the app in another tool's folder, such as `~/.config/fish/conf.d/example.fish`, stays unselected unless the reader's own knowledge confirms it. The same goes for `group.com.example.notes` and a team-prefixed folder, which a reader can confirm from the app's entitlements. A folder with a wildcard in it is not whole, and before a wildcard only whole words count, so `com.*` and `Goog*` tie nothing, and both the spelling and each path it expands to must tie. A reader judges the path after resolving links as well, written back in this form, so a folder that links elsewhere does not tie what it reaches, and a target outside the allowed starts is not tied. The name comes from the package, `CFBundleName` on macOS or the formula or package name for a tool with no bundle, `DisplayName` without a version on Windows and `Name` in the desktop file on Linux, never from the file's `name`, which could say `Google`, and a Linux `id` is compared without `.desktop`. [`tests/selection.json`](tests/selection.json) has the cases. A package can lie about its name, so being tied is a default, not proof.
+A path is tied to the app by what starts it, after its prefix and the longest shared root it sits under. Words are runs of letters, marks and digits, compared with case folding. The package's own name must be the whole of that first folder apart from punctuation, or of it and the folders below it, so `Example Notes` ties `.example-notes` and `Example/Notes`, `zed` ties `.zed`, and `Little` does not tie `Little Snitch`. The `id` value that matched the package follows the same rule, and one of three or more words may also run on, so `com.example.notes` ties `com.example.notes.plist`, while `com.google` does not tie `com.google.Chrome`. A name or `id` longer than 255 characters ties nothing. Deeper folders do not count, so `Default` does not tie `Google/Chrome/Default`, and a file named after the app in another tool's folder, such as `~/.config/fish/conf.d/example.fish`, stays unselected unless the reader's own knowledge confirms it. The same goes for `group.com.example.notes` and a team-prefixed folder, which a reader can confirm from the app's entitlements. A folder with a wildcard in it is not whole, and before a wildcard only whole words count, so `com.*` and `Goog*` tie nothing, and both the spelling and each path it expands to must tie. A reader judges the path after resolving links as well, written back in this form, so a folder that links elsewhere does not tie what it reaches, and a target outside the allowed starts is not tied. The name comes from the package, `CFBundleName` or `CFBundleDisplayName` on macOS or the formula or package name for a tool with no bundle, `DisplayName` without a version on Windows and `Name` in the desktop file on Linux, never from the file's `name`, which could say `Google`, and a Linux `id` is compared without `.desktop`. [`tests/selection.json`](tests/selection.json) has the cases. A package can lie about its name, so being tied is a default, not proof.
 
 ## 10. Security considerations
 
@@ -244,4 +257,4 @@ The identity check in section 9 ties a file to a package and proves nothing abou
 
 ## 11. Versioning
 
-`spec` is `0` while the format can still change. It goes up only when an old reader would misread a new file. New optional fields do not raise it. Each draft is tagged in git, such as `spec-0-draft-2026-11-09`, so it can be cited as it stood. Changes are recorded in [`CHANGELOG.md`](CHANGELOG.md).
+`spec` is `0` while the format can still change. It goes up only when an old reader would misread a new file. New optional fields do not raise it. Once at least two independent production readers ship and the draft settles, the format moves to `spec: 1`; unless `spec: 1` introduces a breaking change, `spec: 1` readers SHOULD continue reading `spec: 0` files. Each draft is tagged in git, such as `spec-0-draft-2026-11-09`, so it can be cited as it stood. Changes are recorded in [`CHANGELOG.md`](CHANGELOG.md).

@@ -42,7 +42,7 @@ Read https://raw.githubusercontent.com/tw93/appfiles/main/appfiles.md and add ap
 
 **你在做读取 App 的工具**，规则在[规范第 9 节](SPEC.md#9-readers)，第一条就是这个文件来自它描述的 App 本身，可以增加候选和标签，但永远不能扩大你的工具能动的范围。
 
-[`reserved.json`](reserved.json)、[`tests/vectors.json`](tests/vectors.json) 和 [`tests/selection.json`](tests/selection.json) 都是纯数据，不管用 Swift、C# 还是别的语言写读取方，用的都是同一份名单，跑的也是同样的用例。
+[`reserved.json`](reserved.json)、[`tests/vectors.json`](tests/vectors.json)（291 条一致性用例）和 [`tests/selection.json`](tests/selection.json)（72 条默认勾选边界用例）都是纯数据，不管用 Swift、C# 还是别的语言写读取方，用的都是同一份名单，跑的也是同样的用例。
 
 **你想校验一份文件或者看看一个 App**，不用克隆仓库也没有依赖，Node 18 以上就行：
 
@@ -51,7 +51,7 @@ npx github:tw93/appfiles appfiles.json
 npx github:tw93/appfiles /Applications/Example.app
 ```
 
-给它文件就校验，给它 App 就按参考读取方来跑，拿文件和安装包的身份核对，拒掉不合规的条目，把剩下的列出来，标明每条在这台机器上有没有。核对身份要在 macOS 上，因为它问的是系统的 `plutil`，给它放着这个文件的目录也一样，只是不核对身份。它只读，不做任何操作，所以不会顺着链接走，也不展开通配符，真要删东西的工具得先做这两步。
+给它文件就校验；给它 App 就按参考读取方来跑，先拿文件和安装包的身份核对，拒掉不合规的条目，再把剩下的列出来，标明每条在这台机器上存不存在、是否应留作不默认勾选。核对身份要在 macOS 上，因为它调用系统的 `plutil`；传放着这个文件的目录也一样能查，只是不核对身份。它本身只读，不会顺着软链接走，也不展开通配符，真要删东西的工具得先自己做这两步。
 
 ## 格式长什么样
 
@@ -116,18 +116,20 @@ npx github:tw93/appfiles /Applications/Example.app
 
 ## 谁在用
 
-下面这些 App 的源码里已经带上了这个文件，等各自下一个版本发出来，用户就能拿到：
+Kaku、妙言、Mole、Pake 和 Yado 已经带着这个文件发了正式版，Mole CLI 也已在源码里加上，会随下个版本一起发出去：
 
 | App | 平台 | 文件 |
 |---|---|---|
 | [Kaku](https://github.com/tw93/Kaku) | macOS | [`appfiles.json`](https://github.com/tw93/Kaku/blob/main/assets/macos/Kaku.app/Contents/Resources/appfiles.json) |
 | [妙言](https://github.com/tw93/MiaoYan) | macOS | [`appfiles.json`](https://github.com/tw93/MiaoYan/blob/main/Resources/appfiles.json) |
 | [Mole](https://mole.fit) | macOS、Windows | 在安装包里 |
+| [Mole CLI](https://github.com/tw93/Mole) | macOS、Windows、Linux | [`appfiles.json`](https://github.com/tw93/Mole/blob/main/appfiles.json) |
 | [Pake](https://pake.run) | macOS、Windows、Linux | 在安装包里 |
-| [Hina](https://hina.day) | macOS | 在安装包里 |
 | [Yado](https://yado.house) | macOS | 在安装包里 |
 
-你的 App 也带上了的话，提个 issue 或 PR，我加进这张表。现在还没有工具读取这个格式，Mole 打算做第一个读取方。
+如果你的 Mac 上已经装了其中某一款，可以直接跑 `npx github:tw93/appfiles /Applications/Mole.app` 看效果。
+
+你的 App 也带上了的话，提个 issue 或 PR，我加进这张表。目前还没有工具在生产环境里读取它；Mole 打算在 `spec: 0` 稳定后做第一个正式读取方，所以现在正是把草案拿出来听大家意见的时候。
 
 ## 现在到哪一步了
 
@@ -135,19 +137,19 @@ npx github:tw93/appfiles /Applications/Example.app
 
 - **盲测**：只给 Coding Agent 这份步骤，第一轮找到已知路径 73 条里的 61 条，第二轮换了 10 个新 App，找到 61 条里的 52 条，每轮之后都修了步骤，第二轮漏掉的 9 条看下来大概都是老版本的残留
 - **macOS 实跑**：在测试机上打开 Kaku、妙言、Mole 和 Pake 再退出，没有登录，它们用自己名字写下的 46 条路径，`appfiles.json` 里全都有，不过那台机器之前跑过这些 App，不算干净环境
-- **macOS 全新用户目录**：把 `HOME` 指到一个空目录再打开 Hina 和 Yado，没有登录，正常退出，它们在里面写的目录，`appfiles.json` 里全都有，只是偏好和窗口状态没有落进这个目录，这次验证不了这两类
+- **macOS 全新用户目录**：把 `HOME` 指到一个空目录再打开 Yado 和另一款未发布的 Mac App，没有登录，正常退出，它们在里面写的目录，`appfiles.json` 里全都有，只是偏好和窗口状态没有落进这个目录，这次验证不了这两类
 - **Windows**：测试和参考读取方在 Windows 11 上跑过，Mole 的 6 条路径在长期使用的安装上都能对上，没有在干净环境跑
 - **Linux**：Pake 的 Linux 版在 Debian 的 Xvfb 里用空的用户目录跑过，没有登录，它写的那一个文件 `appfiles.json` 里也有，还没在真实桌面上验证，这部分格式也还是草案
 
-路径规则还用 Homebrew `zap` 列表里全部 21544 条不重复的路径跑过，靠它才没把第三方 App 放在苹果最近文稿目录里的文件误拒掉。之前规则接受的路径里，有 19 条现在是特意拒掉的，15 条在苹果自己的目录里，4 条写的是整个共享目录。这些验证发现的问题都记在[更新记录](CHANGELOG.md)里，碰到格式表达不了的情况，欢迎[提 issue](https://github.com/tw93/appfiles/issues)。
+路径规则还用 Homebrew `zap` 列表里全部 21544 条不重复的路径（共 21688 条记录）跑过，靠它才没把第三方 App 放在苹果最近文稿目录里的文件误拒掉。之前规则接受的路径里，有 19 条现在是特意拒掉的，15 条在苹果自己的目录里，4 条写的是整个共享目录。这些验证发现的问题都记在[更新记录](CHANGELOG.md)里，碰到格式表达不了的情况，欢迎[提 issue](https://github.com/tw93/appfiles/issues)。
 
 ## 背景
 
-我在做 [Mole](https://github.com/tw93/Mole)，一个 Mac 和 Windows 上的清理工具，为了把卸载做好测了 800 多款软件，发现每个软件放文件的方式都不一样，所以想有一个格式，让 App 自己说清楚文件在哪、都是什么。
+我在做 [Mole](https://github.com/tw93/Mole)，一个 Mac 和 Windows 上的清理工具。为了把卸载做好，我在两个平台上实测了 1400 多款软件（Mac 900 款，Windows 508 款），发现每个软件放文件的方式都不一样，所以想做一个格式，让 App 自己说清楚文件在哪、都是什么。
 
-开发者不用为这件事先去学一个格式，所以步骤是写给 Coding Agent 的，让 Agent 读一遍就好了。名字也改了几轮，毕竟做 App 的人都不希望自己的 App 里躺着一个带卸载字样的文件。
+过去这类规范推不动，一是没人愿意专门去学一套格式再手写维护，二是做 App 的人都不希望自己的安装包里躺着一个带「卸载」字样的文件。所以它只描述每条路径是什么，而且把步骤直接写给 Coding Agent：让 Agent 读源码、把 App 跑起来对一遍，再用一行命令校验通过就行。
 
-我没指望它很快普及，所以先给自己的几个 App 带上。
+我没指望它一夜之间普及，所以先给自己的几个产品全部带上，也在接入第一个正式读取方之前先把草案公开出来听听大家的反馈。
 
 ## License
 

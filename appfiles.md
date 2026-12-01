@@ -12,7 +12,7 @@ Find, for each platform the app ships on:
 
 - **macOS**: the bundle identifier (`CFBundleIdentifier`) of the released build. Read it from a built package when you have one. In source, packaging config and release scripts win over a development default. Electron: `appId` in the builder config, or `com.electron.<name>` when none is set. A command-line app or daemon with no bundle uses its launchd label, or else its name.
 - **Windows**: the key name under `...\CurrentVersion\Uninstall`, using the table below.
-- **Linux**: the desktop file ID, or the Flatpak app ID. A package type with its own ID ships its own file with that `id`. This section of the format is a draft.
+- **Linux**: the desktop file ID, the Flatpak app ID, or a list of them when package types differ. This section of the format is a draft.
 
 | Windows package | `id` |
 |---|---|
@@ -28,7 +28,7 @@ Find, for each platform the app ships on:
 
 A Windows `id` may be a list when builds differ, such as per-user and per-machine, or x64 and ARM64. Do not guess: if you cannot work a value out, use the `DisplayName` and say so in your handoff.
 
-Also find the framework, the product name the framework appends to paths, and any override (`setPath`, `appDirectoriesOverride`, a custom data directory setting). If history shows an older release used another ID or folder name that users may still have, list those paths too.
+Also find the framework, the product name the framework appends to paths, and any override (`setPath`, `appDirectoriesOverride`, a custom data directory setting). If history shows an older release used another ID or folder name that users may still have, list those paths too and mark them `"legacy": true` so backup and migration tools can skip them.
 
 A fork also uses what it inherits. Follow the upstream code until each path is resolved, then write it with the fork's own names.
 
@@ -118,7 +118,7 @@ These appear only after a crash, so step 6 will not show them. Add them from thi
 **Windows**
 
 - MSIX: writes to `AppData` go to the package's private location and Windows removes them at uninstall. List only what the app writes elsewhere, such as under `%USERPROFILE%`, or with virtualization turned off.
-- Unpackaged: everything under `%APPDATA%`, `%LOCALAPPDATA%` and `%PROGRAMDATA%`, plus registry keys. WebView2 stores its folder wherever the app says, and beside the exe as `<exe>.WebView2` by default.
+- Unpackaged: everything under `%APPDATA%`, `%LOCALAPPDATA%`, `%PROGRAMDATA%` and `%PUBLIC%`, plus registry keys. WebView2 stores its folder wherever the app says, and beside the exe as `<exe>.WebView2` by default.
 - Skip the install folder and its shortcuts. Tools find those through the uninstall key. List everything else, even what the official uninstaller removes, since backup tools read this file too and a portable build has no uninstaller. What portable mode writes beside the exe is inside its own folder, so that stays out.
 
 **Linux (draft)**
@@ -277,6 +277,7 @@ How to get it there:
 - **.NET**: `<Content Include="appfiles.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />`. Velopack packs the publish folder, so the file lands beside the exe in `current\`.
 - **NSIS, Inno Setup, WiX**: install it beside the exe.
 - **macOS tool with no bundle**: install it as `share/appfiles/<id>.json` under the same prefix as `bin`. In a Homebrew formula, `(share/"appfiles").install "appfiles.json" => "<id>.json"`.
+- **Linux tool with no package**: install it as `share/appfiles/<id>.json` under the same prefix as `bin` (for example `~/.local/share/appfiles/<id>.json` when `bin` is `~/.local/bin`).
 
 Open the built package and confirm the file is at that exact path. On macOS, do this before signing, since the signature seals `Contents/Resources`.
 
@@ -289,5 +290,7 @@ npx github:tw93/appfiles path/to/appfiles.json
 ```
 
 It needs Node 18 or later and installs no dependencies.
+
+Consider adding a small test in your repo that checks the paths, IDs and registrations in `appfiles.json` against your source and packaging config so the file does not drift when folders change.
 
 Tell the user which platforms you ran in step 6 and which you only read from source.

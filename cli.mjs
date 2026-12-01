@@ -4,19 +4,19 @@
 // Exit codes: 0 fine, 1 invalid or ignored, 2 could not read the input.
 
 import { readFileSync, statSync } from 'node:fs';
-import { runInspect } from './inspect.mjs';
+import { isCliBinaryTarget, runInspect } from './inspect.mjs';
 import { MAX_FILE_BYTES, printable, validate } from './validate.mjs';
 
 const target = process.argv[2];
 if (!target) {
-  console.error('usage: appfiles <appfiles.json | Example.app | folder>');
+  console.error('usage: appfiles <appfiles.json | Example.app | folder | cli-binary>');
   process.exit(2);
 }
 
 let document;
 try {
   const stat = statSync(target);
-  if (stat.isDirectory()) process.exit(runInspect(target));
+  if (stat.isDirectory() || (stat.isFile() && isCliBinaryTarget(target))) process.exit(runInspect(target));
   if (!stat.isFile()) throw new Error('not a regular file');
   if (stat.size > MAX_FILE_BYTES) throw new Error('larger than the 1 MiB limit');
   document = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(target)));

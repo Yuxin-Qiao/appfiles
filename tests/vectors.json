@@ -5113,5 +5113,239 @@
         ]
       }
     }
+  },
+  {
+    "name": "duplicate registration under case folding",
+    "section": "7",
+    "valid": false,
+    "document": {
+      "spec": 0,
+      "name": "Example",
+      "macos": {
+        "id": "com.example.notes",
+        "paths": [],
+        "registrations": [
+          {
+            "type": "launchd",
+            "id": "com.example.notes.helper"
+          },
+          {
+            "type": "launchd",
+            "id": "COM.EXAMPLE.NOTES.HELPER.plist"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "duplicate registry registration through WOW6432Node",
+    "section": "7",
+    "valid": false,
+    "document": {
+      "spec": 0,
+      "name": "Example",
+      "windows": {
+        "id": "Example",
+        "paths": [],
+        "registrations": [
+          {
+            "type": "registry",
+            "id": "HKLM\\SOFTWARE\\Example\\Notes"
+          },
+          {
+            "type": "registry",
+            "id": "HKLM\\SOFTWARE\\WOW6432Node\\Example\\Notes"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "same registry key in HKCU and HKLM is distinct",
+    "section": "7",
+    "valid": true,
+    "document": {
+      "spec": 0,
+      "name": "Example",
+      "windows": {
+        "id": "Example",
+        "paths": [],
+        "registrations": [
+          {
+            "type": "registry",
+            "id": "HKCU\\Software\\Example\\Notes"
+          },
+          {
+            "type": "registry",
+            "id": "HKLM\\SOFTWARE\\Example\\Notes"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "linux id may be a list",
+    "section": "4",
+    "valid": true,
+    "document": {
+      "spec": 0,
+      "name": "Example",
+      "linux": {
+        "id": [
+          "com.example.Notes",
+          "example-notes"
+        ],
+        "paths": [
+          {
+            "path": "$XDG_CONFIG_HOME/example-notes",
+            "kind": "config"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "linux id list must not be empty",
+    "section": "4",
+    "valid": false,
+    "document": {
+      "spec": 0,
+      "name": "Example",
+      "linux": {
+        "id": [],
+        "paths": []
+      }
+    }
+  },
+  {
+    "name": "legacy boolean on a path entry",
+    "section": "4",
+    "valid": true,
+    "document": {
+      "spec": 0,
+      "name": "Example",
+      "macos": {
+        "id": "com.example.notes",
+        "paths": [
+          {
+            "path": "~/Library/Application Support/Old Notes",
+            "kind": "data",
+            "legacy": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "legacy must be a boolean",
+    "section": "4",
+    "valid": false,
+    "document": {
+      "spec": 0,
+      "name": "Example",
+      "macos": {
+        "id": "com.example.notes",
+        "paths": [
+          {
+            "path": "~/Library/Application Support/Old Notes",
+            "kind": "data",
+            "legacy": "yes"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "shared_with must not name the section's own id",
+    "section": "4",
+    "valid": false,
+    "document": {
+      "spec": 0,
+      "name": "Example",
+      "macos": {
+        "id": "com.example.notes",
+        "paths": [
+          {
+            "path": "~/.example-notes",
+            "kind": "data",
+            "shared_with": [
+              "com.example.notes"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Windows public folder path is allowed",
+    "section": "6",
+    "valid": true,
+    "document": {
+      "spec": 0,
+      "name": "Example",
+      "windows": {
+        "id": "Example",
+        "paths": [
+          {
+            "path": "%PUBLIC%\\Example",
+            "kind": "data"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Windows bare %PUBLIC% is refused",
+    "section": "6",
+    "valid": false,
+    "document": {
+      "spec": 0,
+      "name": "Example",
+      "windows": {
+        "id": "Example",
+        "paths": [
+          {
+            "path": "%PUBLIC%",
+            "kind": "data"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Windows public Documents holds only user entries",
+    "section": "6",
+    "valid": true,
+    "document": {
+      "spec": 0,
+      "name": "Example",
+      "windows": {
+        "id": "Example",
+        "paths": [
+          {
+            "path": "%PUBLIC%\\Documents\\Example",
+            "kind": "user"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Windows public Documents rejects non-user kind",
+    "section": "6",
+    "valid": false,
+    "document": {
+      "spec": 0,
+      "name": "Example",
+      "windows": {
+        "id": "Example",
+        "paths": [
+          {
+            "path": "%PUBLIC%\\Documents\\Example",
+            "kind": "data"
+          }
+        ]
+      }
+    }
   }
 ]

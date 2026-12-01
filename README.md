@@ -42,7 +42,7 @@ It reads your source, adds the files your framework writes on its own, runs the 
 
 **If you make a tool that reads apps**, [Section 9 of the spec](SPEC.md#9-readers) has the rules, starting with this one: the file comes from the app it describes, so it can add candidates and labels but never widen what your tool may touch.
 
-[`reserved.json`](reserved.json), [`tests/vectors.json`](tests/vectors.json) and [`tests/selection.json`](tests/selection.json) are plain data, so a reader in Swift, C# or anything else uses the same list and passes the same cases.
+[`reserved.json`](reserved.json), [`tests/vectors.json`](tests/vectors.json) (291 conformance cases) and [`tests/selection.json`](tests/selection.json) (72 default-selection cases) are plain data, so a reader in Swift, C# or anything else uses the same list and passes the same cases.
 
 **If you just want to check a file or look at an app**, there is nothing to clone or install beyond Node 18 or later:
 
@@ -116,18 +116,20 @@ Seven kinds, ordered from what must never be lost to what rebuilds itself. When 
 
 ## Who Ships It
 
-These apps have the file in their source, and it reaches users with each app's next release:
+Kaku, MiaoYan, Mole, Pake and Yado already ship the file in their released packages, and the Mole CLI carries it in source for its next build:
 
 | App | Platforms | File |
 |---|---|---|
 | [Kaku](https://github.com/tw93/Kaku) | macOS | [`appfiles.json`](https://github.com/tw93/Kaku/blob/main/assets/macos/Kaku.app/Contents/Resources/appfiles.json) |
 | [MiaoYan](https://github.com/tw93/MiaoYan) | macOS | [`appfiles.json`](https://github.com/tw93/MiaoYan/blob/main/Resources/appfiles.json) |
 | [Mole](https://mole.fit) | macOS, Windows | In the app package |
+| [Mole CLI](https://github.com/tw93/Mole) | macOS, Windows, Linux | [`appfiles.json`](https://github.com/tw93/Mole/blob/main/appfiles.json) |
 | [Pake](https://pake.run) | macOS, Windows, Linux | In the app package |
-| [Hina](https://hina.day) | macOS | In the app package |
 | [Yado](https://yado.house) | macOS | In the app package |
 
-Added it to yours? Open an issue or PR and I'll add it to the table. Nothing reads the format yet, and Mole is meant to be the first reader.
+If you already have one of these Mac apps installed, you can inspect it directly with `npx github:tw93/appfiles /Applications/Mole.app`.
+
+Added it to yours? Open an issue or PR and I'll add it to the table. Nothing reads the format in production yet; Mole is planned to be the first reader once `spec: 0` settles, so this is the best time to report anything the format cannot express.
 
 ## Status
 
@@ -135,19 +137,19 @@ Added it to yours? Open an issue or PR and I'll add it to the table. Nothing rea
 
 - **Blind tests**: coding agents given only the steps found 61 of 73 known paths in the first round and 52 of 61 on ten new apps in the second, and the steps were fixed after each. The nine misses in the second round look like leftovers from older versions
 - **Real runs on macOS**: Kaku, MiaoYan, Mole and Pake were opened on a test Mac and quit without signing in, and all 46 paths they wrote under their own names were covered. That Mac had run these apps before, so it was not a clean profile
-- **Fresh home folder on macOS**: Hina and Yado were opened with `HOME` pointing at an empty folder and quit normally, without signing in, and every folder they wrote there was covered. Preferences and window state were not written to that folder, so this run does not verify those entries
+- **Fresh home folder on macOS**: Yado and one unreleased Mac app were opened with `HOME` pointing at an empty folder and quit normally, without signing in, and every folder they wrote there was covered. Preferences and window state were not written to that folder, so this run does not verify those entries
 - **Windows**: the tests and the reference reader ran on Windows 11. All six of Mole's paths were present on a long-used install, but it has not had a clean run
 - **Linux**: Pake's Linux build ran under Xvfb on Debian with an empty home folder, without signing in, and the one file it wrote was covered. It has not been checked on a real desktop, and that section of the format remains a draft
 
-The path rules were also run against all 21,544 unique paths in Homebrew's `zap` lists, which caught them refusing third-party files inside Apple's recent-documents folder. Of the paths the previous rules accepted, 19 are now refused on purpose: 15 in Apple's own folders and 4 that name a whole shared folder. The gaps these runs found are in the [changelog](CHANGELOG.md). Hit something the format cannot express? Please [open an issue](https://github.com/tw93/appfiles/issues).
+The path rules were also run against all 21,544 unique paths (21,688 entries) in Homebrew's `zap` lists, which caught them refusing third-party files inside Apple's recent-documents folder. Of the paths the previous rules accepted, 19 are now refused on purpose: 15 in Apple's own folders and 4 that name a whole shared folder. The gaps these runs found are in the [changelog](CHANGELOG.md). Hit something the format cannot express? Please [open an issue](https://github.com/tw93/appfiles/issues).
 
 ## Background
 
-I make [Mole](https://github.com/tw93/Mole), a cleaner for Mac and Windows, and to get its uninstaller right I tested more than 800 apps. Every one of them kept its files differently, so I wanted a format that lets an app say where its files are and what they are.
+I make [Mole](https://github.com/tw93/Mole), a cleaner for Mac and Windows, and to get its uninstaller right I tested more than 1,400 apps across macOS and Windows (900 on Mac, 508 on Windows). Every one of them kept its files differently, so I wanted a format that lets an app say where its files are and what they are.
 
-A developer should not have to learn a format for this, so the steps are written for coding agents, and all a developer does is tell their agent to read them. The name took a few rounds, since nobody who makes an app wants the word uninstall inside it.
+Formats like this usually stall because nobody wants to learn another manifest or maintain it by hand, and nobody wants the word uninstall sitting inside their app. So the format only describes what each path is, and the steps are written for coding agents: your agent reads the source, runs the app to compare, and checks the file with one command.
 
-I don't expect this to spread quickly, so I started with my own apps.
+I don't expect this to spread overnight, so I started with my own apps and opened the draft before wiring up the first reader.
 
 ## License
 

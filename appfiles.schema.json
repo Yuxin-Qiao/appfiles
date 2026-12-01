@@ -58,7 +58,12 @@
         { "$ref": "#/$defs/platform" },
         {
           "properties": {
-            "id": { "$ref": "#/$defs/id" },
+            "id": {
+              "oneOf": [
+                { "$ref": "#/$defs/id" },
+                { "type": "array", "items": { "$ref": "#/$defs/id" }, "minItems": 1 }
+              ]
+            },
             "registrations": {
               "items": {
                 "properties": {
@@ -97,7 +102,8 @@
           "type": "array",
           "items": { "type": "string", "minLength": 1 },
           "minItems": 1
-        }
+        },
+        "legacy": { "type": "boolean" }
       }
     },
     "registration": {

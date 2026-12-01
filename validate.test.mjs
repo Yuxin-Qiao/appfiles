@@ -96,7 +96,7 @@ test('a named file in a shared Windows folder is fine, the folder is not', () =>
   assert.ok(!isValid(windows('%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs', 'component')));
 });
 
-test('a Windows id may be a list, other platforms take one string', () => {
+test('Windows and Linux ids may be a list, macOS takes one string', () => {
   const document = windows('%APPDATA%\\Example');
   document.windows.id = ['{ABC}_is1', '{DEF}_is1'];
   assert.ok(isValid(document));
@@ -104,6 +104,11 @@ test('a Windows id may be a list, other platforms take one string', () => {
   assert.ok(!isValid(document));
   document.windows.id = ['ok', ''];
   assert.ok(!isValid(document));
+  const lin = linux('$XDG_CONFIG_HOME/example');
+  lin.linux.id = ['com.example.App', 'example'];
+  assert.ok(isValid(lin));
+  lin.linux.id = [];
+  assert.ok(!isValid(lin));
   const mac = macos('~/.example');
   mac.macos.id = ['com.example.a'];
   assert.ok(!isValid(mac));
@@ -632,4 +637,101 @@ test('an app folder with no Resources has no file, rather than a link', { skip: 
   const app = join(tempDir(), 'Empty.app');
   mkdirSync(app);
   assert.match(cli(app).stdout, /no appfiles\.json/);
+});
+
+test('the reference reader labels user and shared entries cleanly and reads CFBundleDisplayName', { skip: !hasPlutil }, () => {
+  const folder = tempDir();
+  const app = join(folder, 'Notes.app');
+  mkdirSync(join(app, 'Contents', 'Resources'), { recursive: true });
+  writeFileSync(
+    join(app, 'Contents', 'Info.plist'),
+    '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.example.notesapp</string><key>CFBundleName</key><string>NotesApp</string><key>CFBundleDisplayName</key><string>Example Notes</string></dict></plist>'
+  );
+  writeFileSync(
+    join(app, 'Contents', 'Resources', 'appfiles.json'),
+    JSON.stringify({
+      spec: 0,
+      name: 'Example Notes',
+      macos: {
+        id: 'com.example.notesapp',
+        paths: [
+          { path: '~/Library/Application Support/Example Notes', kind: 'data' },
+          { path: '~/Library/Application Support/Example Notes/Backups', kind: 'user' },
+          { path: '~/Documents/Example Notes', kind: 'user' },
+          { path: '~/.config/notes', kind: 'config', shared_with: ['notes-cli'] },
+        ],
+      },
+    })
+  );
+  const run = cli(app);
+  assert.equal(run.status, 0, run.stdout);
+  assert.doesNotMatch(run.stdout, /Support\/Example Notes\s+\(\w+\)\s+not tied/);
+  assert.match(run.stdout, /Backups.*user data, leave unselected/);
+  assert.match(run.stdout, /Documents\/Example Notes.*user data, leave unselected/);
+  assert.doesNotMatch(run.stdout, /Documents\/Example Notes.*not tied/);
+  assert.match(run.stdout, /~\/\.config\/notes.*shared, keep while installed/);
+});
+
+test('the reference reader rejects duplicate registrations', { skip: !hasPlutil }, () => {
+  const file = {
+    spec: 0,
+    name: 'T',
+    macos: {
+      id: 'com.example.test',
+      paths: [],
+      registrations: [
+        { type: 'login-item', id: 'com.example.test' },
+        { type: 'login-item', id: 'COM.EXAMPLE.TEST' },
+      ],
+    },
+  };
+  const run = cli(makeApp(tempDir(), { file }));
+  assert.equal(run.status, 1);
+  assert.match(run.stdout, /listed twice/);
+});
+
+test('the reference reader shows legacy paths and inspects a CLI prefix or Cellar binary', { skip: process.platform === 'win32' }, () => {
+  const root = tempDir();
+  const cellar = join(root, 'Cellar', 'example', '1.0.0');
+  mkdirSync(join(cellar, 'bin'), { recursive: true });
+  mkdirSync(join(cellar, 'share', 'appfiles'), { recursive: true });
+  writeFileSync(join(cellar, 'bin', 'example'), '#!/bin/sh\n');
+  const linkBin = join(root, 'bin');
+  mkdirSync(linkBin, { recursive: true });
+  symlinkSync(join(cellar, 'bin', 'example'), join(linkBin, 'example'));
+  const doc = {
+    spec: 0,
+    name: 'Example',
+    macos: {
+      id: 'example',
+      paths: [
+        { path: '~/.config/example', kind: 'config' },
+        { path: '~/.old-example', kind: 'data', legacy: true },
+      ],
+    },
+    linux: {
+      id: 'example',
+      paths: [
+        { path: '$XDG_CONFIG_HOME/example', kind: 'config' },
+        { path: '~/.old-example', kind: 'data', legacy: true },
+      ],
+    },
+  };
+  writeFileSync(join(cellar, 'share', 'appfiles', 'example.json'), JSON.stringify(doc));
+
+  const byBin = cli(join(linkBin, 'example'));
+  assert.equal(byBin.status, 0, byBin.stdout);
+  assert.match(byBin.stdout, /identity matches/);
+  assert.match(byBin.stdout, /~\/\.old-example.*legacy.*not tied to the app/);
+
+  const byPrefix = cli(cellar);
+  assert.equal(byPrefix.status, 0, byPrefix.stdout);
+  assert.match(byPrefix.stdout, /identity matches/);
+
+  const mismatch = join(root, 'Cellar', 'other', '1.0.0');
+  mkdirSync(join(mismatch, 'share', 'appfiles'), { recursive: true });
+  writeFileSync(join(mismatch, 'share', 'appfiles', 'other.json'), JSON.stringify(doc));
+  const bad = cli(mismatch);
+  assert.equal(bad.status, 1);
+  assert.match(bad.stdout, /does not match/);
 });
