@@ -20,9 +20,24 @@
 
 <br/>
 
-<p align="center">
-  <img src="assets/appfiles.svg" alt="An appfiles.json listing an app's paths, each with one of seven kinds" width="1000" />
-</p>
+```text
+$ npx github:tw93/appfiles /Applications/Mole.app
+Mole  com.tw93.MoleApp  identity matches
+  data       ~/Library/Application Support/com.tw93.MoleApp  (present)
+  state      ~/Library/Application Support/Mole  (present)
+  cache      ~/Library/Caches/com.tw93.MoleApp  (present)
+  cache      ~/Library/HTTPStorages/com.tw93.MoleApp  (present)
+  cache      ~/Library/HTTPStorages/com.tw93.MoleApp.binarycookies  (present)
+  log        ~/Library/Logs/mole  (present, shared with mole)  shared, keep while installed
+  config     ~/Library/Preferences/com.tw93.MoleApp.plist  (present)
+  state      ~/Library/Saved Application State/com.tw93.MoleApp.savedState  (absent)
+  config     ~/.config/mole  (present, shared with mole)  shared, keep while installed
+  component  /Library/PrivilegedHelperTools/com.tw93.MoleApp.systemhelper  (present)
+  component  /Library/LaunchDaemons/com.tw93.MoleApp.systemhelper.plist  (present)
+  component  /Library/Mole  (present)
+  launchd    com.tw93.MoleApp.systemhelper
+  login-item com.tw93.MoleApp
+```
 
 ## Why
 
