@@ -52,7 +52,7 @@ The file MUST be UTF-8 JSON of at most 1 MiB, named as below. The location is fi
 | Linux Flatpak | `/app/share/appfiles/<id>.json` |
 | Linux Snap | `usr/share/appfiles/<id>.json` inside the snap |
 
-`<prefix>` is the folder above the tool's `bin`, after resolving links. Under Homebrew that is the formula's own folder, such as `/opt/homebrew/Cellar/example/1.0`, since `/opt/homebrew/share` holds only links, which section 9 does not let a reader follow. For a user-space Linux install under `~/.local/bin`, `<prefix>` is `~/.local`, so the file lands at `~/.local/share/appfiles/<id>.json`.
+`<prefix>` is the folder above the tool's `bin`, after resolving links. Under Homebrew that is the formula's own folder, such as `/opt/homebrew/Cellar/example/1.0`, since `/opt/homebrew/share` holds only links, which section 9 does not let a reader follow. The same prefix applies when the command resolves to a file directly inside the formula's `libexec` directory. For a user-space Linux install under `~/.local/bin`, `<prefix>` is `~/.local`, so the file lands at `~/.local/share/appfiles/<id>.json`.
 
 An app SHOULD keep one file for all its platforms and include only the platforms it ships on. A channel build with its own identifier, such as a beta, ships its own file with its own values. Builds that share an identifier but lay out files differently, such as a direct download and a sandboxed App Store build, share one file that lists both layouts.
 

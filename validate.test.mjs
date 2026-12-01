@@ -735,3 +735,27 @@ test('the reference reader shows legacy paths and inspects a CLI prefix or Cella
   assert.equal(bad.status, 1);
   assert.match(bad.stdout, /does not match/);
 });
+
+test('the reference reader follows Homebrew command aliases into the Cellar libexec directory', { skip: process.platform === 'win32' }, () => {
+  const root = tempDir();
+  const cellar = join(root, 'Cellar', 'example', '1.0.0');
+  mkdirSync(join(cellar, 'bin'), { recursive: true });
+  mkdirSync(join(cellar, 'libexec'));
+  mkdirSync(join(cellar, 'share', 'appfiles'), { recursive: true });
+  writeFileSync(join(cellar, 'libexec', 'launcher'), '#!/bin/sh\n');
+  symlinkSync('../libexec/launcher', join(cellar, 'bin', 'example'));
+  symlinkSync('example', join(cellar, 'bin', 'ex'));
+  mkdirSync(join(root, 'bin'));
+  symlinkSync('../Cellar/example/1.0.0/bin/ex', join(root, 'bin', 'ex'));
+  writeFileSync(join(cellar, 'share', 'appfiles', 'example.json'), JSON.stringify({
+    spec: 0,
+    name: 'Example',
+    macos: { id: 'example', paths: [{ path: '~/.config/example', kind: 'config' }] },
+    linux: { id: 'example', paths: [{ path: '$XDG_CONFIG_HOME/example', kind: 'config' }] },
+  }));
+  writeFileSync(join(cellar, 'share', 'appfiles', 'launcher.json'), '{}');
+
+  const run = cli(join(root, 'bin', 'ex'));
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.match(run.stdout, /identity matches/);
+});

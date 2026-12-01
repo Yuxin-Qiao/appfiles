@@ -11,6 +11,7 @@ import { MAX_FILE_BYTES, canonical, canonicalRegistration, printable, tiedToApp,
 
 const SUPPORTED_SPEC = 0;
 const PLUTIL = '/usr/bin/plutil';
+const HOMEBREW_KEG = /\/Cellar\/([^/]+)\/[^/]+$/;
 const PLATFORMS = ['macos', 'windows', 'linux'];
 const HERE = { darwin: 'macos', win32: 'windows', linux: 'linux' }[process.platform];
 
@@ -96,8 +97,10 @@ function resolveCliPrefix(given) {
     const real = realpathSync(given);
     const stat = lstatSync(real);
     if (stat.isFile()) {
-      if (basename(dirname(real)) !== 'bin') return null;
-      const prefix = dirname(dirname(real));
+      const directory = dirname(real);
+      const prefix = dirname(directory);
+      const layout = basename(directory);
+      if (layout !== 'bin' && !(layout === 'libexec' && HOMEBREW_KEG.test(prefix))) return null;
       const shareDir = join(prefix, 'share', 'appfiles');
       if (!existsSync(shareDir)) return null;
       return { prefix, hint: basename(real) };
@@ -132,7 +135,7 @@ export function runInspect(given) {
       console.log(`${printable(given)}: its share or share/appfiles folder is a link, ignoring the file`);
       return 1;
     }
-    const cellar = /\/Cellar\/([^/]+)\/[^/]+$/.exec(cliTarget.prefix);
+    const cellar = HOMEBREW_KEG.exec(cliTarget.prefix);
     const formula = cellar ? cellar[1] : null;
     let fileId = formula || cliTarget.hint;
     if (fileId && !existsSync(join(appfilesDir, `${fileId}.json`))) fileId = '';

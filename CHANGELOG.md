@@ -11,6 +11,7 @@ Changes to the format while it is a draft at `spec: 0`. Nothing here raises `spe
 - Section 11 now states the move from `spec: 0` to `spec: 1` and backward-compatibility expectation for `spec: 0` files.
 - `shared_with` now refuses naming the section's own `id`.
 - A Linux tool with no package now uses `<prefix>/share/appfiles/<id>.json` too, such as `~/.local/share/appfiles/<id>.json` for a user install under `~/.local/bin`, and the reference reader now inspects CLI prefixes and symlinked binaries under `<prefix>/bin`.
+- The reference reader finds a Homebrew formula's manifest when a command alias resolves directly into the formula's `libexec` directory.
 - Duplicate registrations in a platform section are now refused under the same normalization rules as reserved registrations, and registrations with a per-user or per-machine part such as a Windows SID stay out of the file.
 - Section 8 now clarifies that standalone surviving license or trial records stay out, while records inside a listed data folder go with it and rely on a secret store or live outside listed paths.
 - Section 9 and the reference reader now read `CFBundleDisplayName` beside `CFBundleName` on macOS. The reference reader now labels `user` paths (`user data, leave unselected`), `shared_with` paths (`shared, keep while installed`) and `legacy` paths directly, instead of marking personal folders as `not tied to the app`.
